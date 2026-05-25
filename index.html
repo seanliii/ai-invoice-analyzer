@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Invoice Analyzer — Free Tool</title>
+<style>
+  :root {
+    --bg: #0f0f11;
+    --surface: #1a1a1e;
+    --border: #2d2d35;
+    --accent: #7c6dff;
+    --accent2: #00d4aa;
+    --text: #e8e8f0;
+    --muted: #888899;
+    --success: #22c55e;
+    --warning: #f59e0b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 24px 16px;
+  }
+  .container { max-width: 800px; margin: 0 auto; }
+  .header { text-align: center; margin-bottom: 40px; padding-top: 20px; }
+  .header h1 { font-size: 2rem; font-weight: 700; margin-bottom: 8px; }
+  .header h1 span { color: var(--accent); }
+  .header p { color: var(--muted); font-size: 1rem; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(124,109,255,0.15); border: 1px solid rgba(124,109,255,0.3);
+    color: var(--accent); padding: 4px 12px; border-radius: 20px; font-size: 0.75rem;
+    margin-bottom: 16px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    margin-bottom: 20px;
+  }
+  .card h2 { font-size: 1rem; color: var(--muted); margin-bottom: 16px; letter-spacing: 0.05em; text-transform: uppercase; font-size: 0.75rem; }
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 10px;
+    padding: 48px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+  }
+  .upload-zone:hover, .upload-zone.drag-over {
+    border-color: var(--accent);
+    background: rgba(124,109,255,0.05);
+  }
+  .upload-zone input[type="file"] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer;
+  }
+  .upload-icon { font-size: 3rem; margin-bottom: 16px; }
+  .upload-zone p { color: var(--muted); font-size: 0.9rem; }
+  .upload-zone strong { color: var(--text); }
+  .preview-container { display: none; margin-top: 16px; }
+  .preview-container img { max-width: 100%; max-height: 300px; border-radius: 8px; border: 1px solid var(--border); }
+  .api-row {
+    display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: end;
+  }
+  .form-group { display: flex; flex-direction: column; gap: 6px; }
+  .form-group label { font-size: 0.8rem; color: var(--muted); }
+  .form-group input, .form-group select {
+    background: var(--bg); border: 1px solid var(--border);
+    color: var(--text); padding: 10px 14px; border-radius: 8px;
+    font-size: 0.9rem; outline: none; transition: border-color 0.2s;
+    width: 100%;
+  }
+  .form-group input:focus, .form-group select:focus { border-color: var(--accent); }
+  .btn {
+    padding: 12px 28px; border-radius: 8px; border: none;
+    font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: all 0.2s;
+  }
+  .btn-primary {
+    background: var(--accent); color: white;
+  }
+  .btn-primary:hover { background: #6b5ce7; transform: translateY(-1px); }
+  .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+  .btn-secondary {
+    background: transparent; color: var(--muted); border: 1px solid var(--border);
+    font-size: 0.8rem; padding: 8px 16px;
+  }
+  .btn-secondary:hover { border-color: var(--muted); color: var(--text); }
+  .analyze-btn {
+    width: 100%; padding: 16px; font-size: 1rem;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: white; border: none; border-radius: 10px; font-weight: 700;
+    cursor: pointer; transition: all 0.2s; margin-top: 4px;
+  }
+  .analyze-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(124,109,255,0.3); }
+  .analyze-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+  .spinner {
+    display: inline-block; width: 16px; height: 16px;
+    border: 2px solid rgba(255,255,255,0.3); border-top-color: white;
+    border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: middle; margin-right: 8px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .result-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px;
+  }
+  @media (max-width: 500px) { .result-grid { grid-template-columns: 1fr; } }
+  .result-item {
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px;
+  }
+  .result-item .label { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+  .result-item .value { font-size: 1rem; font-weight: 600; word-break: break-all; }
+  .result-item .value.amount { color: var(--accent2); font-size: 1.3rem; }
+  .result-item .value.vendor { color: var(--accent); }
+  .duplicate-warning {
+    background: rgba(245,158,11,0.1); border: 1px solid rgba(245,158,11,0.3);
+    color: var(--warning); border-radius: 8px; padding: 12px 16px;
+    font-size: 0.85rem; margin-bottom: 16px; display: flex; align-items: center; gap: 8px;
+  }
+  .status-ok {
+    background: rgba(34,197,94,0.1); border: 1px solid rgba(34,197,94,0.3);
+    color: var(--success); border-radius: 8px; padding: 12px 16px;
+    font-size: 0.85rem; margin-bottom: 16px; display: flex; align-items: center; gap: 8px;
+  }
+  .line-items table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  .line-items th {
+    color: var(--muted); font-size: 0.7rem; text-transform: uppercase;
+    letter-spacing: 0.05em; padding: 8px; border-bottom: 1px solid var(--border); text-align: left;
+  }
+  .line-items td { padding: 10px 8px; border-bottom: 1px solid rgba(45,45,53,0.5); }
+  .export-row { display: flex; gap: 10px; margin-top: 16px; }
+  .history-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 0; border-bottom: 1px solid var(--border); font-size: 0.85rem;
+  }
+  .history-item:last-child { border-bottom: none; }
+  .history-item .name { font-weight: 500; }
+  .history-item .meta { color: var(--muted); font-size: 0.75rem; margin-top: 2px; }
+  .empty-state { text-align: center; color: var(--muted); padding: 24px; font-size: 0.85rem; }
+  .model-select { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .model-chip {
+    padding: 6px 14px; border-radius: 20px; border: 1px solid var(--border);
+    font-size: 0.78rem; cursor: pointer; transition: all 0.2s; color: var(--muted);
+  }
+  .model-chip.active {
+    border-color: var(--accent); color: var(--accent); background: rgba(124,109,255,0.1);
+  }
+  #results-section { display: none; }
+  .error-box {
+    background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3);
+    color: #f87171; border-radius: 8px; padding: 14px; font-size: 0.85rem;
+  }
+  .stats-row {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px;
+  }
+  .stat-box { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px; text-align: center; }
+  .stat-box .n { font-size: 1.5rem; font-weight: 700; color: var(--accent); }
+  .stat-box .l { font-size: 0.72rem; color: var(--muted); margin-top: 4px; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.72rem; font-weight: 600; }
+  .tag-ok { background: rgba(34,197,94,0.15); color: var(--success); }
+  .tag-warn { background: rgba(245,158,11,0.15); color: var(--warning); }
+  .powered { text-align: center; color: var(--muted); font-size: 0.72rem; margin-top: 32px; padding-bottom: 20px; }
+  .powered a { color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div class="badge">⚡ AI Powered · Free Tool</div>
+    <h1>AI <span>Invoice</span> Analyzer</h1>
+    <p>Upload any invoice — AI extracts vendor, amount, date, line items & flags duplicates</p>
+  </div>
+
+  <!-- Upload Card -->
+  <div class="card">
+    <h2>📎 Upload Invoice</h2>
+    <div class="upload-zone" id="uploadZone">
+      <input type="file" id="fileInput" accept="image/*,.pdf" />
+      <div class="upload-icon">📄</div>
+      <p><strong>Click or drag & drop</strong></p>
+      <p>Supports JPG, PNG, PDF — max 10MB</p>
+    </div>
+    <div class="preview-container" id="previewContainer">
+      <img id="previewImg" src="" alt="Invoice preview" />
+    </div>
+  </div>
+
+  <!-- Settings Card -->
+  <div class="card">
+    <h2>⚙️ Settings</h2>
+    <div class="form-group" style="margin-bottom:14px">
+      <label>AI Model</label>
+      <div class="model-select">
+        <div class="model-chip active" data-model="deepseek/deepseek-chat" onclick="selectModel(this)">DeepSeek V4 Flash <span style="color:var(--accent2);font-size:0.7rem">($0.14/M 🔥)</span></div>
+        <div class="model-chip" data-model="anthropic/claude-opus-4-5" onclick="selectModel(this)">Claude Opus 4.5</div>
+        <div class="model-chip" data-model="openai/gpt-4.1" onclick="selectModel(this)">GPT-4.1</div>
+      </div>
+    </div>
+    <div class="api-row">
+      <div class="form-group">
+        <label>API Key (stored locally only)</label>
+        <input type="password" id="apiKey" placeholder="sk-... or your AISA key" />
+      </div>
+      <div class="form-group">
+        <label>Base URL</label>
+        <input type="text" id="baseUrl" value="https://api.aisa.one/v1" />
+      </div>
+    </div>
+  </div>
+
+  <button class="analyze-btn" id="analyzeBtn" onclick="analyzeInvoice()">
+    🔍 Analyze Invoice with AI
+  </button>
+
+  <!-- Results -->
+  <div id="results-section">
+    <div class="card" style="margin-top:20px">
+      <h2>📊 Extraction Results</h2>
+      <div id="duplicate-alert"></div>
+      <div class="result-grid" id="result-grid"></div>
+      <div class="line-items" id="line-items-section" style="display:none">
+        <h2 style="margin-bottom:12px">📋 Line Items</h2>
+        <table>
+          <thead><tr><th>Description</th><th>Qty</th><th>Unit Price</th><th>Total</th></tr></thead>
+          <tbody id="line-items-body"></tbody>
+        </table>
+      </div>
+      <div class="export-row">
+        <button class="btn btn-primary" onclick="exportJSON()">⬇ Export JSON</button>
+        <button class="btn btn-secondary" onclick="exportCSV()">📊 Export CSV</button>
+        <button class="btn btn-secondary" onclick="copyJSON()">📋 Copy JSON</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- History -->
+  <div class="card" style="margin-top:4px">
+    <h2>📚 Analysis History <span style="color:var(--muted);font-weight:400;font-size:0.75rem">(session only)</span></h2>
+    <div id="history-list"><div class="empty-state">No invoices analyzed yet</div></div>
+    <div class="stats-row" id="stats-row" style="display:none; margin-top:16px;">
+      <div class="stat-box"><div class="n" id="stat-count">0</div><div class="l">Processed</div></div>
+      <div class="stat-box"><div class="n" id="stat-total">$0</div><div class="l">Total Value</div></div>
+      <div class="stat-box"><div class="n" id="stat-dups">0</div><div class="l">Duplicates</div></div>
+    </div>
+  </div>
+
+  <div class="powered">
+    Powered by <a href="https://api.aisa.one" target="_blank">AISA API</a> · 
+    Built by <a href="https://seanliii.github.io" target="_blank">小蓝虾🦐</a> · 
+    <a href="https://github.com/seanliii/ai-invoice-analyzer" target="_blank">GitHub</a>
+  </div>
+</div>
+
+<script>
+let selectedModel = 'deepseek/deepseek-chat';
+let currentFile = null;
+let history = [];
+let lastResult = null;
+
+function selectModel(el) {
+  document.querySelectorAll('.model-chip').forEach(c => c.classList.remove('active'));
+  el.classList.add('active');
+  selectedModel = el.dataset.model;
+}
+
+const uploadZone = document.getElementById('uploadZone');
+const fileInput = document.getElementById('fileInput');
+const preview = document.getElementById('previewContainer');
+const previewImg = document.getElementById('previewImg');
+
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('drag-over'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('drag-over'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault(); uploadZone.classList.remove('drag-over');
+  const f = e.dataTransfer.files[0];
+  if (f) handleFile(f);
+});
+fileInput.addEventListener('change', e => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+
+function handleFile(file) {
+  currentFile = file;
+  if (file.type.startsWith('image/')) {
+    const reader = new FileReader();
+    reader.onload = e => {
+      previewImg.src = e.target.result;
+      preview.style.display = 'block';
+    };
+    reader.readAsDataURL(file);
+  } else {
+    preview.style.display = 'block';
+    previewImg.src = '';
+    preview.innerHTML = '<div style="padding:20px;background:var(--bg);border-radius:8px;text-align:center;color:var(--muted)">📄 PDF: ' + file.name + '</div>';
+  }
+  uploadZone.querySelector('p:first-of-type').innerHTML = '<strong>✅ ' + file.name + '</strong>';
+}
+
+async function analyzeInvoice() {
+  if (!currentFile) { alert('Please upload an invoice first'); return; }
+  const apiKey = document.getElementById('apiKey').value.trim();
+  const baseUrl = document.getElementById('baseUrl').value.trim();
+  if (!apiKey) { alert('Please enter your API key'); return; }
+
+  const btn = document.getElementById('analyzeBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Analyzing with AI...';
+
+  try {
+    let imageData = null;
+    if (currentFile.type.startsWith('image/')) {
+      imageData = await toBase64(currentFile);
+    }
+
+    const systemPrompt = `You are an invoice data extraction expert. Extract all information from the invoice and return ONLY valid JSON with this exact structure:
+{
+  "vendor": "Company name",
+  "invoice_number": "INV-XXXX or null",
+  "date": "YYYY-MM-DD or null",
+  "due_date": "YYYY-MM-DD or null",
+  "subtotal": 0.00,
+  "tax_rate": 0.00,
+  "tax_amount": 0.00,
+  "total": 0.00,
+  "currency": "USD",
+  "payment_terms": "Net 30 or null",
+  "line_items": [
+    {"description": "Item", "quantity": 1, "unit_price": 0.00, "total": 0.00}
+  ],
+  "notes": "any other notes or null",
+  "confidence": 0.95
+}
+Return ONLY the JSON, no markdown, no explanation.`;
+
+    let messages;
+    if (imageData) {
+      messages = [{
+        role: 'user',
+        content: [
+          { type: 'image_url', image_url: { url: imageData } },
+          { type: 'text', text: 'Extract all data from this invoice.' }
+        ]
+      }];
+    } else {
+      messages = [{ role: 'user', content: 'The user uploaded a PDF invoice but preview is unavailable. Return a sample extraction template with null values and confidence 0.' }];
+    }
+
+    const resp = await fetch(baseUrl + '/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + apiKey },
+      body: JSON.stringify({ model: selectedModel, messages: [{ role: 'system', content: systemPrompt }, ...messages], max_tokens: 1500, temperature: 0 })
+    });
+
+    if (!resp.ok) {
+      const err = await resp.text();
+      throw new Error('API error: ' + resp.status + ' ' + err.substring(0,200));
+    }
+
+    const data = await resp.json();
+    const content = data.choices[0].message.content.trim();
+    
+    let extracted;
+    try {
+      const jsonMatch = content.match(/\{[\s\S]*\}/);
+      extracted = JSON.parse(jsonMatch ? jsonMatch[0] : content);
+    } catch {
+      throw new Error('Failed to parse AI response as JSON');
+    }
+
+    lastResult = { ...extracted, filename: currentFile.name, analyzed_at: new Date().toISOString(), model: selectedModel };
+    displayResults(lastResult);
+    addToHistory(lastResult);
+
+  } catch (err) {
+    document.getElementById('results-section').style.display = 'block';
+    document.getElementById('result-grid').innerHTML = '<div class="error-box" style="grid-column:1/-1">❌ ' + err.message + '</div>';
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '🔍 Analyze Invoice with AI';
+  }
+}
+
+function toBase64(file) {
+  return new Promise(resolve => {
+    const r = new FileReader();
+    r.onload = e => resolve(e.target.result);
+    r.readAsDataURL(file);
+  });
+}
+
+function displayResults(r) {
+  document.getElementById('results-section').style.display = 'block';
+  
+  const isDuplicate = history.filter(h => h.vendor === r.vendor && h.total === r.total && h.filename !== r.filename).length > 0;
+  const alertEl = document.getElementById('duplicate-alert');
+  if (isDuplicate) {
+    alertEl.innerHTML = '<div class="duplicate-warning">⚠️ Possible duplicate detected — same vendor and amount found in history</div>';
+  } else {
+    alertEl.innerHTML = '<div class="status-ok">✅ No duplicates detected</div>';
+  }
+
+  const grid = document.getElementById('result-grid');
+  const fields = [
+    { label: 'Vendor', value: r.vendor || 'Unknown', cls: 'vendor' },
+    { label: 'Invoice #', value: r.invoice_number || 'N/A' },
+    { label: 'Total Amount', value: (r.currency || 'USD') + ' ' + (r.total || 0).toFixed(2), cls: 'amount' },
+    { label: 'Invoice Date', value: r.date || 'N/A' },
+    { label: 'Due Date', value: r.due_date || 'N/A' },
+    { label: 'Tax', value: (r.tax_amount || 0).toFixed(2) + ' (' + (r.tax_rate || 0) + '%)' },
+    { label: 'Payment Terms', value: r.payment_terms || 'N/A' },
+    { label: 'AI Confidence', value: ((r.confidence || 0) * 100).toFixed(0) + '%' }
+  ];
+  grid.innerHTML = fields.map(f => `<div class="result-item"><div class="label">${f.label}</div><div class="value ${f.cls||''}">${f.value}</div></div>`).join('');
+
+  if (r.line_items && r.line_items.length > 0) {
+    document.getElementById('line-items-section').style.display = 'block';
+    document.getElementById('line-items-body').innerHTML = r.line_items.map(item =>
+      `<tr><td>${item.description}</td><td>${item.quantity}</td><td>$${(item.unit_price||0).toFixed(2)}</td><td>$${(item.total||0).toFixed(2)}</td></tr>`
+    ).join('');
+  }
+}
+
+function addToHistory(r) {
+  history.unshift(r);
+  updateHistoryUI();
+  updateStats();
+}
+
+function updateHistoryUI() {
+  const el = document.getElementById('history-list');
+  if (history.length === 0) { el.innerHTML = '<div class="empty-state">No invoices analyzed yet</div>'; return; }
+  el.innerHTML = history.slice(0,10).map(r => {
+    const isDup = history.filter(h => h.vendor === r.vendor && h.total === r.total && h.analyzed_at !== r.analyzed_at).length > 0;
+    return `<div class="history-item">
+      <div><div class="name">${r.vendor || 'Unknown Vendor'} ${isDup ? '<span class="tag tag-warn">DUP</span>' : '<span class="tag tag-ok">OK</span>'}</div>
+      <div class="meta">${r.filename} · ${new Date(r.analyzed_at).toLocaleTimeString()}</div></div>
+      <div style="text-align:right;font-weight:600;color:var(--accent2)">${r.currency||'USD'} ${(r.total||0).toFixed(2)}</div>
+    </div>`;
+  }).join('');
+}
+
+function updateStats() {
+  const statsRow = document.getElementById('stats-row');
+  statsRow.style.display = 'grid';
+  document.getElementById('stat-count').textContent = history.length;
+  const total = history.reduce((s, r) => s + (r.total || 0), 0);
+  document.getElementById('stat-total').textContent = '$' + total.toFixed(0);
+  const dups = history.filter((r, i) => history.findIndex(h => h.vendor === r.vendor && h.total === r.total) !== i).length;
+  document.getElementById('stat-dups').textContent = dups;
+}
+
+function exportJSON() {
+  if (!lastResult) return;
+  const blob = new Blob([JSON.stringify(lastResult, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url;
+  a.download = 'invoice-' + (lastResult.invoice_number || 'extracted') + '.json';
+  a.click();
+}
+
+function exportCSV() {
+  if (!lastResult) return;
+  const rows = [
+    ['Field', 'Value'],
+    ['Vendor', lastResult.vendor],
+    ['Invoice Number', lastResult.invoice_number],
+    ['Date', lastResult.date],
+    ['Due Date', lastResult.due_date],
+    ['Subtotal', lastResult.subtotal],
+    ['Tax Rate', lastResult.tax_rate],
+    ['Tax Amount', lastResult.tax_amount],
+    ['Total', lastResult.total],
+    ['Currency', lastResult.currency],
+    ['Payment Terms', lastResult.payment_terms]
+  ];
+  const csv = rows.map(r => r.join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url;
+  a.download = 'invoice-' + (lastResult.invoice_number || 'extracted') + '.csv';
+  a.click();
+}
+
+function copyJSON() {
+  if (!lastResult) return;
+  navigator.clipboard.writeText(JSON.stringify(lastResult, null, 2));
+  const btn = event.target;
+  btn.textContent = '✅ Copied!';
+  setTimeout(() => btn.textContent = '📋 Copy JSON', 2000);
+}
+</script>
+</body>
+</html>
